@@ -11,6 +11,38 @@ SITE = "https://muscleopen.com.br"
 AQUI = Path(__file__).parent
 ALERTA = re.compile(r"termog|queima\s+de?\s*gordura|queimador|emagrec|energia\s+(extrema|explosiva)|anaboli", re.I)
 
+# Itens barrados pela politica de suplementos do Google (melatonina etc.): ficam fora do arquivo (autorizado 25/12/2026)
+FORA_POLITICA = {
+    "koala-sleep-264g", "koala-sleep-dose-unica-10g-chocolate", "melatonin-duo-essential-120caps",
+    "melatonin-duo-harmony-essential-120caps", "melatonina-new-millen-spray-30ml-maracuja",
+    "melatonina-spray-new-nutrition-30ml-maracuja", "melaton-liquid-dux-nutrition-20ml-maracuja",
+    "musclezen-evolue-60-caps", "true-calm-relax-true-source-90caps", "magnesio-inositol-relief-3-0-true-source-350g",
+}
+
+# Marca: o arquivo da Mageshop traz o endereco da marca (ex.: dux-nutrition); aqui vira o nome certo
+NOMES_MARCA = {
+    "integralmedica": "Integralmedica", "max": "Max Titanium", "power": "Power Supplements", "reidrat": "Reidrat Nutrition",
+    "probiotica": "Probi\u00f3tica", "essential-nutrition": "Essential Nutrition", "3vs": "3VS", "bsn": "BSN",
+    "new-millen": "New Millen", "new-nutrition": "New Nutrition", "dux-nutrition": "Dux Nutrition",
+    "demons-lab": "Demons Lab", "under-labz": "Under Labz", "atlhetica": "Atlhetica", "maxxi-ovos": "Maxxi Ovos",
+    "proteina-pura": "Prote\u00edna Pura", "one-pharma": "One Pharma", "optimum-nutrition": "Optimum Nutrition",
+    "iridium-labs": "Iridium Labs", "dr-peanut": "Dr. Peanut", "mrs-taste": "Mrs Taste", "tok-esportivo": "Tok Esportivo",
+    "power1one": "Power1One", "insane-labz": "Insane Labz", "muscletech": "MuscleTech", "black-skull": "Black Skull",
+    "natures-best": "Nature\u2019s Best", "true-source": "True Source", "caffeine-army": "Caffeine Army",
+    "androtech-lab": "Androtech Lab", "pro-supps": "Pro Supps", "z2": "Z2+", "ast": "AST", "ftw": "FTW", "gu": "GU",
+    "nitra-fuze": "Nitra Fuze", "pura-vida": "Puravida", "dark-lab": "Dark Lab", "bodyaction": "Body Action",
+    "dragon-pharma": "Dragon Pharma", "alquimia-da-saude": "Alquimia da Sa\u00fade", "maxeffect-pharma": "Maxeffect Pharma",
+    "canibal-inc": "Canibal Inc", "shark-pro": "Shark Pro", "mais-mu": "+Mu", "super-nutrition": "Super Nutrition",
+    "universal": "Universal Nutrition", "holyfoods": "Holy Foods", "go-up": "Go Up", "elemento-puro": "Elemento Puro",
+}
+
+
+def nome_marca(slug):
+    slug = (slug or "").strip()
+    if not slug:
+        return ""
+    return NOMES_MARCA.get(slug.lower()) or re.sub(r"\b[a-z]", lambda m: m.group(0).upper(), slug.replace("-", " "))
+
 
 def baixar(url):
     for tentativa in (1, 2):
@@ -112,6 +144,8 @@ def main():
     for b in brutos:
         f = {k: campo(b, k) for k in ("id", "item_group_id", "title", "link", "availability", "brand", "price")}
         filhos.append(f)
+        if f["link"].rstrip("/").rsplit("/", 1)[-1] in FORA_POLITICA:
+            continue
         grupos.setdefault(f["link"], []).append(f)
     with ThreadPoolExecutor(6) as ex:
         paginas = dict(zip(grupos, ex.map(ler_pagina, grupos)))
@@ -125,7 +159,7 @@ def main():
             fora.append((lista[0]["title"], link, "pagina sem " + ", ".join(falta), len(lista)))
             continue
         base = {"link": link, "image_link": p["foto"], "description": p["descricao"],
-                "price": p["preco"].replace(",", "") + " BRL", "brand": lista[0]["brand"], "condition": "new"}
+                "price": p["preco"].replace(",", "") + " BRL", "brand": nome_marca(lista[0]["brand"]), "condition": "new"}
         unico = dict(base, id=pai or lista[0]["id"], title=p["nome"][:150])
         unico["availability"] = ("in stock" if any(x["availability"] == "in stock" for x in lista)
                                  else "out of stock") if pai else p["estoque"]
